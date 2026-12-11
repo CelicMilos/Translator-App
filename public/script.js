@@ -8,18 +8,25 @@ const languageSelect = document.querySelector("#languageSelect");
 const SpeechRecognition =
   window.SpeechRecognition || window.webkitSpeechRecognition;
 
-const rec = new SpeechRecognition();
-rec.leng = "sr-RS";
-rec.continuous = true;
+// Firefox i neki drugi browseri nemaju SpeechRecognition,
+// pa bez ove provere ceo skript pada (ne radi ni prevod ni citanje)
+if (SpeechRecognition) {
+  const rec = new SpeechRecognition();
+  rec.lang = "sr-RS";
+  rec.continuous = true;
 
-rec.onresult = function (e) {
-  for (let i = e.resultIndex; i < e.results.length; i++) {
-    const script = e.results[i][0].transcript.toLowerCase().trim();
-    console.log(script);
-    textInput.value = script;
-  }
-};
-rec.start();
+  rec.onresult = function (e) {
+    // Spajamo sve rezultate iz sesije, da nova recenica ne obrise prethodnu
+    let script = "";
+    for (let i = 0; i < e.results.length; i++) {
+      script += e.results[i][0].transcript;
+    }
+    textInput.value = script.toLowerCase().trim();
+  };
+  rec.start();
+} else {
+  console.warn("Speech recognition is not supported in this browser.");
+}
 
 //Array od supported languages
 const languages = [
@@ -30,7 +37,7 @@ const languages = [
   { code: "it", name: "Italian" },
   { code: "ja", name: "Japanese" },
   { code: "sr", name: "Serbian" },
-  { code: "zn-CN", name: "Chinese (Simplified)" },
+  { code: "zh-CN", name: "Chinese (Simplified)" },
 ];
 
 // Populate lagugane select box
@@ -52,7 +59,22 @@ function loadVoices() {
         `<option value="${index}">${voice.name} (${voice.lang})</option>`
     )
     .join(""); //.map nam daje array a .join nam vraca string
+  selectVoiceForLanguage();
 }
+
+// Automatski bira prvi glas koji odgovara izabranom jeziku prevoda
+// (npr. "zh-CN" -> glas ciji lang pocinje sa "zh")
+function selectVoiceForLanguage() {
+  const langPrefix = languageSelect.value.split("-")[0].toLowerCase();
+  const index = voices.findIndex((voice) =>
+    voice.lang.toLowerCase().startsWith(langPrefix)
+  );
+  if (index !== -1) {
+    voiceSelect.value = index;
+  }
+}
+
+languageSelect.addEventListener("change", selectVoiceForLanguage);
 
 //Trigger loading voices when thay bacome available
 
