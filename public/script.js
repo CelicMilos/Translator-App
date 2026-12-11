@@ -2,11 +2,16 @@ const voiceSelect = document.querySelector("#voiceSelect");
 const playButton = document.querySelector("#playButton");
 const textInput = document.querySelector("textArea");
 const languageSelect = document.querySelector("#languageSelect");
+const micButton = document.querySelector("#micButton");
 
 //Speech Recognition
 
 const SpeechRecognition =
   window.SpeechRecognition || window.webkitSpeechRecognition;
+
+// Gasi mikrofon (ako je ukljucen). Pravu funkciju dodeljujemo ispod,
+// samo ako browser podrzava SpeechRecognition.
+let stopMicrophone = () => {};
 
 // Firefox i neki drugi browseri nemaju SpeechRecognition,
 // pa bez ove provere ceo skript pada (ne radi ni prevod ni citanje)
@@ -15,16 +20,68 @@ if (SpeechRecognition) {
   rec.lang = "sr-RS";
   rec.continuous = true;
 
+  let listening = false; // da li je korisnik ukljucio mikrofon dugmetom
+  let baseText = ""; // tekst koji je vec bio u polju pre trenutne sesije
+
   rec.onresult = function (e) {
     // Spajamo sve rezultate iz sesije, da nova recenica ne obrise prethodnu
     let script = "";
     for (let i = 0; i < e.results.length; i++) {
       script += e.results[i][0].transcript;
     }
-    textInput.value = script.toLowerCase().trim();
+    textInput.value = `${baseText} ${script.toLowerCase()}`.trim();
   };
-  rec.start();
+
+  // Chrome sam prekida slusanje posle nekog vremena/tisine.
+  // Ako je mikrofon i dalje ukljucen dugmetom, odmah ga ponovo pokrecemo.
+  rec.onend = function () {
+    if (listening) {
+      baseText = textInput.value;
+      rec.start();
+    }
+  };
+
+  rec.onerror = function (e) {
+    // Korisnik nije dozvolio mikrofon - nema smisla pokusavati ponovo
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+      listening = false;
+      updateMicButton();
+      alert("Microphone access is blocked.");
+    }
+  };
+
+  function updateMicButton() {
+    micButton.textContent = listening ? "⏹ Stop Microphone" : "🎤 Start Microphone";
+    micButton.classList.toggle("bg-red-500", listening);
+    micButton.classList.toggle("hover:bg-red-600", listening);
+    micButton.classList.toggle("bg-green-500", !listening);
+    micButton.classList.toggle("hover:bg-green-600", !listening);
+  }
+
+  micButton.addEventListener("click", () => {
+    listening = !listening;
+    if (listening) {
+      baseText = textInput.value; // nastavljamo na tekst koji vec postoji
+      rec.start();
+    } else {
+      rec.stop();
+    }
+    updateMicButton();
+  });
+
+  stopMicrophone = () => {
+    if (listening) {
+      listening = false;
+      rec.stop();
+      updateMicButton();
+    }
+  };
+
+  updateMicButton();
 } else {
+  micButton.disabled = true;
+  micButton.textContent = "Microphone not supported in this browser";
+  micButton.classList.add("bg-gray-400", "cursor-not-allowed");
   console.warn("Speech recognition is not supported in this browser.");
 }
 
@@ -37,6 +94,7 @@ const languages = [
   { code: "it", name: "Italian" },
   { code: "ja", name: "Japanese" },
   { code: "sr", name: "Serbian" },
+  { code: "cs", name: "Czech" },
   { code: "zh-CN", name: "Chinese (Simplified)" },
 ];
 
@@ -128,6 +186,9 @@ playButton.addEventListener("click", async () => {
     alert("Please enter some text!");
     return;
   }
+
+  // Gasimo mikrofon da ne bi "cuo" prevod koji se cita naglas
+  stopMicrophone();
 
   try {
     // Translate text
